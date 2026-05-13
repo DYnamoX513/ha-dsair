@@ -56,6 +56,17 @@ if (MAJOR_VERSION, MINOR_VERSION) >= (2024, 2):
 FAN_LIST = [FAN_LOW, "稍弱", FAN_MEDIUM, "稍强", FAN_HIGH, FAN_AUTO]
 SWING_LIST = ["➡️", "↘️", "⬇️", "↙️", "⬅️", "↔️", "🔄"]
 
+# Estimated humidity percent values
+HUMIDITY_PERCENT_STEP1 = 45
+HUMIDITY_PERCENT_STEP2 = 50
+HUMIDITY_PERCENT_STEP3 = 60
+
+HUMIDITY_PERCENT_MAPPING = {
+    1: HUMIDITY_PERCENT_STEP1,
+    2: HUMIDITY_PERCENT_STEP2,
+    3: HUMIDITY_PERCENT_STEP3,
+}
+
 PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
     {vol.Optional(CONF_HOST): cv.string, vol.Optional(CONF_PORT): cv.port}
 )
@@ -206,7 +217,8 @@ class DsAir(ClimateEntity):
     @property
     def target_humidity(self):
         """Return the humidity we try to reach."""
-        return self._device_info.status.humidity.value
+        val = self._device_info.status.humidity.value
+        return HUMIDITY_PERCENT_MAPPING.get(val, HUMIDITY_PERCENT_STEP1)
 
     @property
     def hvac_action(self):
@@ -363,14 +375,21 @@ class DsAir(ClimateEntity):
 
     def set_humidity(self, humidity):
         """Set new humidity level."""
+        if humidity >= (HUMIDITY_PERCENT_STEP2 + HUMIDITY_PERCENT_STEP3) / 2:
+            hum_val = 3
+        elif humidity >= (HUMIDITY_PERCENT_STEP1 + HUMIDITY_PERCENT_STEP2) / 2:
+            hum_val = 2
+        else:
+            hum_val = 1
+
         status = self._device_info.status
         new_status = AirConStatus()
         if status.switch == EnumControl.Switch.ON and status.mode in [
             EnumControl.Mode.RELAX,
             EnumControl.Mode.SLEEP,
         ]:
-            status.humidity = EnumControl.Humidity(humidity)
-            new_status.humidity = EnumControl.Humidity(humidity)
+            status.humidity = EnumControl.Humidity(hum_val)
+            new_status.humidity = EnumControl.Humidity(hum_val)
             from .ds_air_service.service import Service
 
             Service.control(self._device_info, new_status)
@@ -505,11 +524,11 @@ class DsAir(ClimateEntity):
 
     @property
     def min_humidity(self):
-        return 1
+        return HUMIDITY_PERCENT_STEP1
 
     @property
     def max_humidity(self):
-        return 3
+        return HUMIDITY_PERCENT_STEP3
 
     @property
     def device_info(self) -> Optional[DeviceInfo]:
