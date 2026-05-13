@@ -139,7 +139,8 @@ class DsAirOptionsFlowHandler(config_entries.OptionsFlow):
                 return self.async_create_entry(title="", data={})
         else:
             self.user_input["_invaild"] = True
-            if CONF_SENSORS:
+            # [BugFix] CONF_SENSORS 只是字符串常量，必须从 config_entry 数据中获取用户的真实选项
+            if self.config_entry.data.get(CONF_SENSORS):
                 return self.async_show_form(
                     step_id="adjust_config",
                     data_schema=vol.Schema(

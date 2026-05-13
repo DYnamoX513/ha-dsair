@@ -2,25 +2,47 @@ import logging
 import socket
 import time
 import typing
-from threading import Thread, Lock
+from threading import Lock, Thread
 
-from .ctrl_enum import EnumDevice, EnumControl
-from .dao import Room, AirCon, AirConStatus, Ventilation, VentilationStatus, get_device_by_aircon, Sensor, STATUS_ATTR, get_device_by_vent, UNINITIALIZED_VALUE
-from .decoder import decoder, BaseResult
+from .ctrl_enum import EnumDevice
+from .dao import (
+    STATUS_ATTR,
+    UNINITIALIZED_VALUE,
+    AirCon,
+    AirConStatus,
+    Room,
+    Sensor,
+    Ventilation,
+    VentilationStatus,
+    get_device_by_aircon,
+    get_device_by_vent,
+)
+from .decoder import BaseResult, decoder
 from .display import display
-from .param import Param, HandShakeParam, HeartbeatParam, AirConControlParam, AirConQueryStatusParam, Sensor2InfoParam, VentilationQueryStatusParam, VentilationControlParam, VentilationQueryCompositeSituationParam
+from .param import (
+    AirConControlParam,
+    AirConQueryStatusParam,
+    HandShakeParam,
+    HeartbeatParam,
+    Param,
+    Sensor2InfoParam,
+    VentilationControlParam,
+    VentilationQueryCompositeSituationParam,
+    VentilationQueryStatusParam,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 
 def _log(s: str):
     s = str(s)
-    for i in s.split('\n'):
+    for i in s.split("\n"):
         _LOGGER.debug(i)
+
 
 def _logError(s: str):
     s = str(s)
-    for i in s.split('\n'):
+    for i in s.split("\n"):
         _LOGGER.error(i)
 
 
@@ -45,27 +67,27 @@ class SocketClient:
         self._s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             self._s.connect((self._host, self._port))
-            _log('connected')
+            _log("connected")
             return True
         except socket.error as exc:
-            _log('connected error')
+            _log("connected error")
             _log(str(exc))
             return False
 
     def send(self, p: Param):
-        self._locker.acquire()
-        _log("send hex: 0x"+p.to_string().hex())
-        _log('\033[31msend:\033[0m')
-        _log(display(p))
-        done = False
-        while not done:
-            try:
-                self._s.sendall(p.to_string())
-                done = True
-            except Exception:
-                time.sleep(3)
-                self.do_connect()
-        self._locker.release()
+        # [BugFix] 使用 with 上下文管理器来避免因 p.to_string() 或 sendall 抛出未捕获异常导致锁泄露(Deadlock)
+        with self._locker:
+            _log("send hex: 0x" + p.to_string().hex())
+            _log("\033[31msend:\033[0m")
+            _log(display(p))
+            done = False
+            while not done:
+                try:
+                    self._s.sendall(p.to_string())
+                    done = True
+                except Exception:
+                    time.sleep(3)
+                    self.do_connect()
 
     def recv(self) -> (typing.List[BaseResult], bytes):
         res = []
@@ -82,7 +104,7 @@ class SocketClient:
                 time.sleep(3)
                 self.do_connect()
         if data is not None:
-            _log("recv hex: 0x"+data.hex())
+            _log("recv hex: 0x" + data.hex())
         while data:
             try:
                 r, b = decoder(data)
@@ -108,7 +130,7 @@ class RecvThread(Thread):
         while self._running:
             res = self._sock.recv()
             for i in res:
-                _log('\033[31mrecv:\033[0m')
+                _log("\033[31mrecv:\033[0m")
                 _log(display(i))
                 self._locker.acquire()
                 try:
@@ -148,12 +170,12 @@ class Service:
     _aircons = None  # type: typing.List[AirCon]
     _new_aircons = None  # type: typing.List[AirCon]
     _bathrooms = None  # type: typing.List[AirCon]
-    _ventilations = None # type: typing.List[Ventilation]
+    _ventilations = None  # type: typing.List[Ventilation]
     _ready = False  # type: bool
     _none_stat_dev_cnt = 0  # type: int
     _status_hook = []  # type: typing.List[typing.Tuple[AirCon, typing.Callable]]
     _sensor_hook = []  # type: typing.List[typing.Tuple[str, typing.Callable]]
-    _vent_hook = [] # type: typing.List[typing.Tuple[Ventilation, typing.Callable]]
+    _vent_hook = []  # type: typing.List[typing.Tuple[Ventilation, typing.Callable]]
     _heartbeat_thread = None
     _sensors = []  # type: typing.List[Sensor]
     _scan_interval = 5  # type: int
@@ -167,10 +189,30 @@ class Service:
         Service._socket_client.send(HandShakeParam())
         Service._heartbeat_thread = HeartBeatThread()
         Service._heartbeat_thread.start()
-        while Service._rooms is None or Service._aircons is None \
-                or Service._new_aircons is None or Service._bathrooms is None \
-                or Service._ventilations is None:
+        # [BugFix] 增加超时机制(30秒)，避免网关未响应特定设备类型查询时导致 HA 初始化线程被无限期阻塞
+        wait_cnt = 0
+        while (
+            Service._rooms is None
+            or Service._aircons is None
+            or Service._new_aircons is None
+            or Service._bathrooms is None
+            or Service._ventilations is None
+        ):
             time.sleep(1)
+            wait_cnt += 1
+            if wait_cnt >= 30:
+                if Service._rooms is None:
+                    Service._rooms = []
+                if Service._aircons is None:
+                    Service._aircons = []
+                if Service._new_aircons is None:
+                    Service._new_aircons = []
+                if Service._bathrooms is None:
+                    Service._bathrooms = []
+                if Service._ventilations is None:
+                    Service._ventilations = []
+                _log("Service init wait timeout, defaulting missing lists to empty.")
+                break
         for i in Service._aircons:
             for j in Service._rooms:
                 if i.room_id == j.id:
@@ -295,7 +337,9 @@ class Service:
             Service._bathrooms = v
 
     @staticmethod
-    def set_aircon_status(target: EnumDevice, room: int, unit: int, status: AirConStatus):
+    def set_aircon_status(
+        target: EnumDevice, room: int, unit: int, status: AirConStatus
+    ):
         if Service._ready:
             Service.update_aircon(target, room, unit, status=status)
         else:
@@ -367,11 +411,15 @@ class Service:
         li = Service._status_hook
         for item in li:
             i, func = item
-            if i.unit_id == unit and i.room_id == room and get_device_by_aircon(i) == target:
+            if (
+                i.unit_id == unit
+                and i.room_id == room
+                and get_device_by_aircon(i) == target
+            ):
                 try:
                     func(**kwargs)
                 except Exception as e:
-                    _log('hook error!!')
+                    _log("hook error!!")
                     _log(str(e))
 
     @staticmethod
@@ -383,7 +431,7 @@ class Service:
                 try:
                     func(**kwargs)
                 except Exception as e:
-                    _logError('vent hook error!!')
+                    _logError("vent hook error!!")
                     _logError(str(e))
 
     @staticmethod
