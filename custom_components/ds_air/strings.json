@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "DS-AIR",
-        "description": "Support DTA117B611/DTA117C611",
+        "description": "Support DTA117B611/DTA117C611/DTA117D611",
         "data": {
           "host": "Host",
           "port": "Port",

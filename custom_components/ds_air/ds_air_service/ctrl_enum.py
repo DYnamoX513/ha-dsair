@@ -239,11 +239,13 @@ class AirFlow(IntEnum):
     STRONG = 3
     SUPER_STRONG = 4
     AUTO = 5
+    QUIET = 6
 
 
-#_AIR_FLOW_NAME_LIST = ['最弱', '稍弱', '中等', '稍强', '最强', '自动']
-_AIR_FLOW_NAME_LIST = [FAN_LOW, '稍弱', FAN_MEDIUM, '稍强', FAN_HIGH, FAN_AUTO]
-_VENT_AIR_FLOW_NAME_LIST = ['INVALID', '静音', '中速', '高速', '暴风']
+# _AIR_FLOW_NAME_LIST = ['最弱', '稍弱', '中等', '稍强', '最强', '自动', '静音']
+_AIR_FLOW_NAME_LIST = [FAN_LOW, "稍弱", FAN_MEDIUM, "稍强", FAN_HIGH, FAN_AUTO, "静音"]
+_VENT_AIR_FLOW_NAME_LIST = ["INVALID", "静音", "中速", "高速", "暴风"]
+
 
 class Breathe(IntEnum):
     CLOSE = 0
@@ -262,7 +264,7 @@ class FanDirection(IntEnum):
     SWING = 7
 
 
-_FAN_DIRECTION_LIST = ['INVALID', '➡️', '↘️', '⬇️', '↙️', '⬅️', '↔️', '🔄']
+_FAN_DIRECTION_LIST = ["INVALID", "➡️", "↘️", "⬇️", "↙️", "⬅️", "↔️", "🔄"]
 
 
 class Humidity(IntEnum):
@@ -297,16 +299,38 @@ class Mode(IntEnum):
     PREHEAT = 8
     MOREDRY = 9
 
+
 # Legacy Mode Mapping
-#_MODE_NAME_LIST = [HVACMode.COOL, HVACMode.DRY, HVACMode.FAN_ONLY, HVACMode.AUTO, HVACMode.HEAT,
+# _MODE_NAME_LIST = [HVACMode.COOL, HVACMode.DRY, HVACMode.FAN_ONLY, HVACMode.AUTO, HVACMode.HEAT,
 #                   HVACMode.DRY, HVACMode.AUTO, HVACMode.HEAT_COOL, HVACMode.HEAT, HVACMode.DRY]
 
-_MODE_NAME_LIST = [HVACMode.COOL, HVACMode.DRY, HVACMode.FAN_ONLY, HVACMode.AUTO, HVACMode.HEAT,
-                   HVACMode.DRY, HVACMode.AUTO, HVACMode.AUTO, HVACMode.HEAT, HVACMode.DRY]
-_MODE_ACTION_LIST = [HVACAction.COOLING, HVACAction.DRYING, HVACAction.FAN, None, HVACAction.HEATING,
-                   HVACAction.DRYING, None, None, HVACAction.PREHEATING, HVACAction.DRYING]
+_MODE_NAME_LIST = [
+    HVACMode.COOL,
+    HVACMode.DRY,
+    HVACMode.FAN_ONLY,
+    HVACMode.AUTO,
+    HVACMode.HEAT,
+    HVACMode.DRY,
+    HVACMode.AUTO,
+    HVACMode.AUTO,
+    HVACMode.HEAT,
+    HVACMode.DRY,
+]
+_MODE_ACTION_LIST = [
+    HVACAction.COOLING,
+    HVACAction.DRYING,
+    HVACAction.FAN,
+    None,
+    HVACAction.HEATING,
+    HVACAction.DRYING,
+    None,
+    None,
+    HVACAction.PREHEATING,
+    HVACAction.DRYING,
+]
 _MODE_VENT_NAME_LIST_SMALL_VAM = ["内循环", "热交换", "自动", "防污染", "排异味"]
 _MODE_VENT_NAME_LIST_STANDARD_VAM = ["旁通", "热交换", "自动"]
+
 
 class Switch(IntEnum):
     OFF = 0
@@ -341,6 +365,7 @@ class EnumControl:
     def get_mode_name(idx):
         return _MODE_NAME_LIST[idx]
 
+    @staticmethod
     def get_action_name(idx):
         return _MODE_ACTION_LIST[idx]
 
@@ -371,7 +396,7 @@ class EnumControl:
     @staticmethod
     def get_air_flow_enum(name):
         return AirFlow(_AIR_FLOW_NAME_LIST.index(name))
-    
+
     @staticmethod
     def get_vent_air_flow_name(idx):
         return _VENT_AIR_FLOW_NAME_LIST[idx]
